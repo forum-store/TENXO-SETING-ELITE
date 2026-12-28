@@ -11,50 +11,46 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build TENXO Android
+  android-build:
+    name: TENXO APK Builder
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Download Source
         uses: actions/checkout@v5
 
-      - name: Setup Java 17
+      - name: Install Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Install Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Extract Project ZIP
+      - name: Find Android Project
+        id: project
+        shell: bash
         run: |
-          if [ -f TENXO_SETTING_ELITE-1.zip ]; then
-            unzip -o TENXO_SETTING_ELITE-1.zip -d project
-          else
-            echo "ZIP project tidak ditemukan!"
+          FILE=$(find . -type f \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -not -path './.gradle/*' | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "Android Gradle project tidak ditemukan."
             exit 1
           fi
 
-      - name: Locate Android Project
-        run: |
-          PROJECT_DIR=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "Android Gradle project tidak ditemukan dalam ZIP."
-            exit 1
-          fi
-          echo "PROJECT_ROOT=$(dirname "$PROJECT_DIR")" >> "$GITHUB_ENV"
+          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
 
       - name: Build APK
-        run: |
-          cd "$PROJECT_ROOT"
-          gradle --no-daemon assembleDebug
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v5
         with:
           name: TENXO_SETTING_ELITE
-          path: project/**/app/build/outputs/apk/debug/*.apk
+          path: |
+            **/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
