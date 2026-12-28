@@ -1,0 +1,56 @@
+
+name: TENXO_SETTING_ELITE
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  android-build:
+    name: TENXO APK Builder
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Source
+        uses: actions/checkout@v5
+
+      - name: Install Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Find Android Project
+        id: project
+        shell: bash
+        run: |
+          FILE=$(find . -type f \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -not -path './.gradle/*' | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "Android Gradle project tidak ditemukan."
+            exit 1
+          fi
+
+          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: TENXO_SETTING_ELITE
+          path: |
+            **/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
