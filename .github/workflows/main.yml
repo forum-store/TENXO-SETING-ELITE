@@ -4,53 +4,64 @@ name: TENXO_SETTING_ELITE
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
-  android-build:
-    name: TENXO APK Builder
+  build:
+    name: TENXO APK Build
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download Source
+      - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install Java
+      - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Find Android Project
-        id: project
-        shell: bash
+      - name: Extract ZIP
         run: |
-          FILE=$(find . -type f \( -name settings.gradle -o -name settings.gradle.kts \) \
-            -not -path './.gradle/*' | head -n 1)
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          mkdir -p source
+          ZIP=$(find . -maxdepth 2 -name "TENXO_SETTING_ELITE-1.zip" | head -n 1)
+          if [ -n "$ZIP" ]; then
+            unzip -o "$ZIP" -d source
+          else
+            echo "ZIP tidak ditemukan, memakai file repository."
+            cp -r . source/project
+          fi
+
+      - name: Find Android Project
+        id: android
+        run: |
+          FILE=$(find source -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            | head -n 1)
 
           if [ -z "$FILE" ]; then
-            echo "Android Gradle project tidak ditemukan."
+            echo "::error::Proyek Android Gradle tidak ditemukan. ZIP HTML saja belum cukup untuk build APK."
             exit 1
           fi
 
           echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
 
       - name: Build APK
-        working-directory: ${{ steps.project.outputs.dir }}
+        working-directory: ${{ steps.android.outputs.dir }}
         run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v5
         with:
           name: TENXO_SETTING_ELITE
-          path: |
-            **/build/outputs/apk/debug/*.apk
+          path: source/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
